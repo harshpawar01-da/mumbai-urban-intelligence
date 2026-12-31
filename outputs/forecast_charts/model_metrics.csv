@@ -1,3 +1,3 @@
-model,MAE,RMSE
-Seasonal Naive,44.5,58.7
-"ARIMA (2,1,2)",39.9,51.6
+model,MAE,RMSE,n_dates,station
+Seasonal Naive,44.9,59.9,556,Colaba_MPCB
+"ARIMA (2,1,2)",35.6,47.8,556,Colaba_MPCB
