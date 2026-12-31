@@ -3,11 +3,11 @@ eda_aqi.py
 ----------
 Exploratory Data Analysis for the Mumbai Urban Intelligence Project.
 
-This script answers the core analytical questions defined in Phase 1:
-  - How does Mumbai AQI vary over time?
-  - Which stations are consistently worst?
-  - What are the seasonal and monthly patterns?
-  - How does weather relate to AQI?
+SCOPE:
+  Reliable station-days from FULL years only. Partial station-years are
+  excluded. As a result this covers four stations (Bandra, Borivali East,
+  Chakala Andheri East, Colaba) for 2018-2023. Chembur MPCB has only a
+  partial year (2023), so it is not in the analysis.
 
 Run this script from your project root:
   python src/ingestion/eda_aqi.py
@@ -29,7 +29,9 @@ from pathlib import Path
 OUTPUT_DIR = Path("outputs/eda_charts")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Colour palette — consistent across all charts
+SCOPE_LABEL = "Four Stations, Full Years, 2018-2023"
+
+# Colour palette, consistent across all charts
 STATION_COLOURS = {
     "Bandra_MPCB":               "#2196F3",
     "Borivali_East_MPCB":        "#4CAF50",
@@ -74,20 +76,21 @@ def load_data():
         parse_dates=["date"]
     )
 
-    # Use only reliable days for analysis
+    # Reliable days from full station-years only
     aqi_reliable = aqi[aqi["is_reliable"] & ~aqi["is_partial_year"]].copy()
 
+    print(f"Scope               : {SCOPE_LABEL}")
     print(f"AQI reliable days   : {len(aqi_reliable):,}")
     print(f"Weather days        : {len(weather):,}")
     print(f"Stations            : {aqi_reliable['station_name'].nunique()}")
-    print(f"Date range          : {aqi_reliable['date'].min().date()} → "
+    print(f"Date range          : {aqi_reliable['date'].min().date()} -> "
           f"{aqi_reliable['date'].max().date()}")
 
     return aqi, aqi_reliable, weather
 
 
 # ---------------------------------------------------------------------------
-# Chart 1 — Monthly AQI trend (all stations combined)
+# Chart 1: Monthly AQI pattern (all stations combined)
 # ---------------------------------------------------------------------------
 
 def chart_monthly_trend(aqi_reliable: pd.DataFrame):
@@ -97,19 +100,17 @@ def chart_monthly_trend(aqi_reliable: pd.DataFrame):
     df = aqi_reliable.copy()
     df["month"] = df["date"].dt.month
 
-    monthly = df.groupby("month")["aqi_daily"].agg(["mean","std"]).reset_index()
+    monthly = df.groupby("month")["aqi_daily"].agg(["mean", "std"]).reset_index()
 
     fig, ax = plt.subplots(figsize=(12, 5))
 
     ax.bar(monthly["month"], monthly["mean"],
-           color="#2196F3", alpha=0.8, label="Mean AQI")
+           color="#2196F3", alpha=0.8, label="Mean daily AQI")
 
-    # Error bars show variability
     ax.errorbar(monthly["month"], monthly["mean"],
                 yerr=monthly["std"], fmt="none",
                 color="#0D47A1", capsize=4, linewidth=1.5)
 
-    # AQI threshold lines
     ax.axhline(100, color="#AEEA00", linewidth=1.5,
                linestyle="--", label="Satisfactory (100)")
     ax.axhline(200, color="#FFD600", linewidth=1.5,
@@ -119,14 +120,13 @@ def chart_monthly_trend(aqi_reliable: pd.DataFrame):
     ax.set_xticklabels(MONTH_LABELS)
     ax.set_xlabel("Month")
     ax.set_ylabel("Average Daily AQI")
-    ax.set_title("Mumbai Monthly AQI Pattern (All Stations, 2017–2023)",
+    ax.set_title(f"Mumbai Monthly AQI Pattern ({SCOPE_LABEL})",
                  fontweight="bold", pad=15)
     ax.legend(loc="upper right")
     ax.set_ylim(0, 280)
 
-    # Annotate monsoon
-    ax.axvspan(6, 9, alpha=0.08, color="blue", label="_Monsoon")
-    ax.text(7.5, 250, "Monsoon\n(Jun–Sep)", ha="center",
+    ax.axvspan(5.5, 9.5, alpha=0.08, color="blue")
+    ax.text(7.5, 250, "Monsoon\n(Jun-Sep)", ha="center",
             color="blue", fontsize=9, alpha=0.7)
 
     plt.tight_layout()
@@ -137,7 +137,7 @@ def chart_monthly_trend(aqi_reliable: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# Chart 2 — Station comparison (box plot)
+# Chart 2: Station comparison (box plot)
 # ---------------------------------------------------------------------------
 
 def chart_station_comparison(aqi_reliable: pd.DataFrame):
@@ -159,16 +159,16 @@ def chart_station_comparison(aqi_reliable: pd.DataFrame):
         patch.set_facecolor(colour)
         patch.set_alpha(0.7)
 
-    # Median lines black
     for median in bp["medians"]:
         median.set_color("black")
         median.set_linewidth(2)
 
-    short_names = [s.replace("_MPCB","").replace("_IITM","").replace("_"," ")
+    short_names = [s.replace("_MPCB", "").replace("_IITM", "").replace("_", " ")
                    for s in stations]
+    ax.set_xticks(range(1, len(stations) + 1))
     ax.set_xticklabels(short_names, rotation=15, ha="right")
     ax.set_ylabel("Daily AQI")
-    ax.set_title("AQI Distribution by Monitoring Station (Reliable Days Only)",
+    ax.set_title(f"AQI Distribution by Monitoring Station ({SCOPE_LABEL})",
                  fontweight="bold", pad=15)
 
     ax.axhline(100, color="gray", linewidth=1, linestyle="--", alpha=0.5)
@@ -184,7 +184,7 @@ def chart_station_comparison(aqi_reliable: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# Chart 3 — Seasonal heatmap (month × year)
+# Chart 3: Seasonal heatmap (month x year)
 # ---------------------------------------------------------------------------
 
 def chart_seasonal_heatmap(aqi_reliable: pd.DataFrame):
@@ -195,13 +195,13 @@ def chart_seasonal_heatmap(aqi_reliable: pd.DataFrame):
     df["month"] = df["date"].dt.month
     df["year"]  = df["date"].dt.year
 
-    pivot = df.groupby(["year","month"])["aqi_daily"].mean().unstack()
+    pivot = df.groupby(["year", "month"])["aqi_daily"].mean().unstack()
 
     fig, ax = plt.subplots(figsize=(13, 5))
     sns.heatmap(
         pivot,
         ax=ax,
-        cmap="RdYlGn_r",      # red = high AQI (bad), green = low (good)
+        cmap="RdYlGn_r",
         annot=True,
         fmt=".0f",
         linewidths=0.5,
@@ -211,7 +211,7 @@ def chart_seasonal_heatmap(aqi_reliable: pd.DataFrame):
     ax.set_xticklabels(MONTH_LABELS)
     ax.set_ylabel("Year")
     ax.set_xlabel("Month")
-    ax.set_title("Mumbai AQI Heatmap — Month × Year (All Stations Combined)",
+    ax.set_title(f"Mumbai AQI Heatmap, Month x Year ({SCOPE_LABEL}, all stations pooled)",
                  fontweight="bold", pad=15)
 
     plt.tight_layout()
@@ -222,42 +222,39 @@ def chart_seasonal_heatmap(aqi_reliable: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# Chart 4 — AQI category distribution per station
+# Chart 4: AQI category distribution per station
 # ---------------------------------------------------------------------------
 
 def chart_category_distribution(aqi_reliable: pd.DataFrame):
     """
     Question answered: What proportion of days fall in each AQI category?
     """
-    cats = ["Good","Satisfactory","Moderate","Poor","Very Poor","Severe"]
+    cats = ["Good", "Satisfactory", "Moderate", "Poor", "Very Poor", "Severe"]
 
     fig, ax = plt.subplots(figsize=(13, 6))
 
     stations = sorted(aqi_reliable["station_name"].unique())
     x        = np.arange(len(stations))
-    bar_w    = 0.13
     bottom   = np.zeros(len(stations))
 
-    for i, cat in enumerate(cats):
+    for cat in cats:
         counts = []
         for s in stations:
-            total = len(aqi_reliable[aqi_reliable["station_name"] == s])
-            cat_n = len(aqi_reliable[
-                (aqi_reliable["station_name"] == s) &
-                (aqi_reliable["aqi_category"] == cat)
-            ])
+            station_rows = aqi_reliable[aqi_reliable["station_name"] == s]
+            total = len(station_rows)
+            cat_n = (station_rows["aqi_category"] == cat).sum()
             counts.append(cat_n / total * 100 if total > 0 else 0)
 
         ax.bar(x, counts, bottom=bottom,
                label=cat, color=AQI_CATEGORY_COLOURS[cat], width=0.6)
         bottom += np.array(counts)
 
-    short_names = [s.replace("_MPCB","").replace("_IITM","").replace("_"," ")
+    short_names = [s.replace("_MPCB", "").replace("_IITM", "").replace("_", " ")
                    for s in stations]
     ax.set_xticks(x)
     ax.set_xticklabels(short_names, rotation=15, ha="right")
     ax.set_ylabel("% of Reliable Days")
-    ax.set_title("AQI Category Distribution by Station",
+    ax.set_title(f"AQI Category Distribution by Station ({SCOPE_LABEL})",
                  fontweight="bold", pad=15)
     ax.legend(loc="upper right", bbox_to_anchor=(1.13, 1))
     ax.set_ylim(0, 105)
@@ -271,41 +268,39 @@ def chart_category_distribution(aqi_reliable: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# Chart 5 — Weather vs AQI scatter (rainfall, humidity, wind)
+# Chart 5: Weather vs AQI scatter (rainfall, humidity, wind)
 # ---------------------------------------------------------------------------
 
 def chart_weather_vs_aqi(aqi_reliable: pd.DataFrame, weather: pd.DataFrame):
     """
     Question answered: How are weather variables associated with AQI?
 
-    IMPORTANT: These are associations, not causal effects.
-    We label them clearly as such.
+    Associations only, not causal effects. Uses Bandra MPCB, the station
+    with the most full years in this scope (2018-2020).
     """
-    # Join on date — use Bandra as anchor (most complete station)
     bandra = aqi_reliable[aqi_reliable["station_name"] == "Bandra_MPCB"].copy()
     merged = bandra.merge(weather, on="date", how="inner")
 
     if len(merged) < 50:
-        print("  Skipping weather chart — insufficient merged rows")
+        print("  Skipping weather chart: insufficient merged rows")
         return
 
     fig, axes = plt.subplots(1, 3, figsize=(15, 5))
 
     weather_vars = [
-        ("rainfall_mm",    "Rainfall (mm/day)",    "#2196F3"),
-        ("humidity_pct",   "Humidity (%)",          "#00BCD4"),
-        ("wind_speed_kmh", "Wind Speed (km/h)",     "#607D8B"),
+        ("rainfall_mm",    "Rainfall (mm/day)",  "#2196F3"),
+        ("humidity_pct",   "Humidity (%)",       "#00BCD4"),
+        ("wind_speed_kmh", "Wind Speed (km/h)",  "#607D8B"),
     ]
 
     for ax, (col, label, colour) in zip(axes, weather_vars):
         ax.scatter(merged[col], merged["aqi_daily"],
                    alpha=0.3, s=12, color=colour)
 
-        # Trend line
         valid = merged[[col, "aqi_daily"]].dropna()
         if len(valid) > 10:
-            z = np.polyfit(valid[col], valid["aqi_daily"], 1)
-            p = np.poly1d(z)
+            z  = np.polyfit(valid[col], valid["aqi_daily"], 1)
+            p  = np.poly1d(z)
             xs = np.linspace(valid[col].min(), valid[col].max(), 100)
             ax.plot(xs, p(xs), color="red", linewidth=1.5, alpha=0.8)
 
@@ -319,7 +314,7 @@ def chart_weather_vs_aqi(aqi_reliable: pd.DataFrame, weather: pd.DataFrame):
         ax.set_ylabel("Daily AQI")
 
     fig.suptitle(
-        "Weather Variables vs AQI — Bandra MPCB\n"
+        "Weather Variables vs AQI, Bandra MPCB (full years)\n"
         "(Correlation shown is association, not causation)",
         fontweight="bold", y=1.02
     )
@@ -332,18 +327,16 @@ def chart_weather_vs_aqi(aqi_reliable: pd.DataFrame, weather: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# Chart 6 — Yearly trend (mean AQI per year, reliable full years only)
+# Chart 6: Yearly trend (mean AQI per year, full years only)
 # ---------------------------------------------------------------------------
 
 def chart_yearly_trend(aqi_reliable: pd.DataFrame):
     """
     Question answered: Is Mumbai's AQI improving or worsening over time?
-    Only full years (not flagged as partial) are used.
+    Uses full years only (already enforced in load_data).
     """
-    df = aqi_reliable[~aqi_reliable["is_partial_year"]].copy()
-
     yearly = (
-        df.groupby(["year","station_name"])["aqi_daily"]
+        aqi_reliable.groupby(["year", "station_name"])["aqi_daily"]
         .mean()
         .reset_index()
     )
@@ -351,15 +344,15 @@ def chart_yearly_trend(aqi_reliable: pd.DataFrame):
     fig, ax = plt.subplots(figsize=(12, 5))
 
     for station in yearly["station_name"].unique():
-        sub = yearly[yearly["station_name"] == station]
+        sub    = yearly[yearly["station_name"] == station]
         colour = STATION_COLOURS.get(station, "#607D8B")
-        short  = station.replace("_MPCB","").replace("_IITM","").replace("_"," ")
+        short  = station.replace("_MPCB", "").replace("_IITM", "").replace("_", " ")
         ax.plot(sub["year"], sub["aqi_daily"],
                 marker="o", linewidth=2, color=colour, label=short)
 
     ax.set_xlabel("Year")
     ax.set_ylabel("Mean Annual AQI")
-    ax.set_title("Yearly AQI Trend by Station (Full Years Only)",
+    ax.set_title(f"Yearly AQI Trend by Station ({SCOPE_LABEL})",
                  fontweight="bold", pad=15)
     ax.legend(loc="upper right")
     ax.xaxis.set_major_locator(mticker.MaxNLocator(integer=True))
@@ -373,41 +366,35 @@ def chart_yearly_trend(aqi_reliable: pd.DataFrame):
 
 
 # ---------------------------------------------------------------------------
-# Summary stats — printed to console
+# Summary stats, printed to console
 # ---------------------------------------------------------------------------
 
 def print_summary_stats(aqi_reliable: pd.DataFrame):
-    print("\n" + "="*55)
+    df = aqi_reliable.copy()
+    df["month"] = df["date"].dt.month
+
+    print("\n" + "=" * 55)
     print("  KEY FINDINGS")
-    print("="*55)
+    print(f"  Scope: {SCOPE_LABEL}")
+    print("=" * 55)
 
-    # Worst month
-    aqi_reliable["month"] = aqi_reliable["date"].dt.month
-    monthly_avg = aqi_reliable.groupby("month")["aqi_daily"].mean()
-    worst_month  = MONTH_LABELS[monthly_avg.idxmax() - 1]
-    best_month   = MONTH_LABELS[monthly_avg.idxmin() - 1]
-    print(f"  Worst avg AQI month : {worst_month} "
-          f"({monthly_avg.max():.0f})")
-    print(f"  Best  avg AQI month : {best_month} "
-          f"({monthly_avg.min():.0f})")
+    monthly_avg = df.groupby("month")["aqi_daily"].mean()
+    worst_month = MONTH_LABELS[monthly_avg.idxmax() - 1]
+    best_month  = MONTH_LABELS[monthly_avg.idxmin() - 1]
+    print(f"  Worst avg AQI month : {worst_month} ({monthly_avg.max():.0f})")
+    print(f"  Best  avg AQI month : {best_month} ({monthly_avg.min():.0f})")
 
-    # Worst station
-    station_avg = aqi_reliable.groupby("station_name")["aqi_daily"].mean()
+    station_avg   = df.groupby("station_name")["aqi_daily"].mean()
     worst_station = station_avg.idxmax()
     best_station  = station_avg.idxmin()
-    print(f"  Worst avg station   : {worst_station} "
-          f"({station_avg.max():.0f})")
-    print(f"  Best  avg station   : {best_station} "
-          f"({station_avg.min():.0f})")
+    print(f"  Worst avg station   : {worst_station} ({station_avg.max():.0f})")
+    print(f"  Best  avg station   : {best_station} ({station_avg.min():.0f})")
 
-    # % days in Poor or worse
-    bad_days = aqi_reliable[
-        aqi_reliable["aqi_category"].isin(["Poor","Very Poor","Severe"])
-    ]
-    pct_bad = len(bad_days) / len(aqi_reliable) * 100
+    bad_days = df[df["aqi_category"].isin(["Poor", "Very Poor", "Severe"])]
+    pct_bad  = len(bad_days) / len(df) * 100
     print(f"  Days Poor or worse  : {pct_bad:.1f}%")
 
-    print("="*55)
+    print("=" * 55)
 
 
 # ---------------------------------------------------------------------------
